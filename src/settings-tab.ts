@@ -261,10 +261,15 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 	}
 
 	private sourceRows(): Row[] {
-		const rows = this.drafts.map((draft, index) =>
-			this.sourceRow(draft, index),
-		);
-		if (rows.length === 0) {
+		const rows: Row[] = [
+			{
+				name: 'How to fill the property',
+				desc: 'One property: 2026-12-31T18:00 (day, T, time in 24-hour format). Two properties: a day like 2026-12-31 and a time like 18:00 or 6:00 PM.',
+			},
+			...this.drafts.map((draft, index) => this.sourceRow(draft, index)),
+		];
+
+		if (this.drafts.length === 0) {
 			rows.push({ name: 'No properties set. No reminders will fire.' });
 		}
 		rows.push({
