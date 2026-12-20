@@ -2,6 +2,7 @@
 
 import { sourceKey, type Source } from './settings.ts';
 
+
 export type UnreadableReason = 'no-time' | 'bad-format';
 
 /** A due time, a reason the value cannot be read, or null when there is no value at all. */
@@ -115,7 +116,7 @@ export function parsePair(day: unknown, time: unknown): Parsed {
 /** Runs every source over one note's properties. Property names match without regard to case. */
 export function extract(
 	frontmatter: Record<string, unknown> | null | undefined,
-	sources: Source[],
+	sources: Source[]
 ): { reminders: ParsedReminder[]; unreadable: ParsedUnreadable[] } {
 	const reminders: ParsedReminder[] = [];
 	const unreadable: ParsedUnreadable[] = [];

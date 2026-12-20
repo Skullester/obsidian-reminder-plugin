@@ -1,5 +1,6 @@
 import type { App, TFile } from 'obsidian';
 import { extract, type UnreadableReason } from './parse.ts';
+import { parseRepeat, type Nag, type Repeat } from './repeat.ts';
 import { inScope } from './scope.ts';
 import type { Settings } from './settings.ts';
 
@@ -8,6 +9,9 @@ export interface Reminder {
 	file: TFile;
 	sourceKey: string;
 	dueAt: number;
+	repeat?: Repeat;
+	nag?: Nag;
+	target?: number;
 }
 
 export interface Unreadable {
@@ -54,15 +58,21 @@ export class ReminderIndex {
 			return;
 		}
 
-		const { reminders, unreadable } = extract(
-			cache.frontmatter,
-			settings.sources,
-		);
+		const { reminders, unreadable } = extract(cache.frontmatter, settings.sources);
 		if (reminders.length === 0 && unreadable.length === 0) return;
+
+		const repeat = parseRepeat(settings.repeat);
+		const nagInterval = parseRepeat(settings.nag);
+		const timing = {
+	...(repeat && repeat !== 'bad' ? { repeat } : {}),
+	...(nagInterval && nagInterval !== 'bad'
+		? { nag: { interval: nagInterval, days: settings.nagDays } }
+		: {}),
+};
 		this.entries.set(file.path, {
-			reminders: reminders.map((r) => ({ file, ...r })),
-			unreadable: unreadable.map((u) => ({ file, ...u })),
-		});
+	reminders: reminders.map((r) => ({ file, ...r, ...timing })),
+	unreadable: unreadable.map((u) => ({ file, ...u })),
+});
 	}
 
 	remove(path: string): void {

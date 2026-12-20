@@ -5,6 +5,8 @@ import { openNote } from './open-note.ts';
 export interface DueItem {
 	file: TFile;
 	dueAt: number;
+	/** Для нага: срок, к которому он относится. */
+	target?: number;
 }
 
 // The part of Electron this plugin uses. Obsidian exposes it through `remote`, which
@@ -74,7 +76,7 @@ export class Notifier {
 
 	notify(item: DueItem, late: boolean): void {
 		// The note name is passed through unchanged, whatever its script.
-		this.show(item.file.basename, formatDue(item.dueAt, late), () => {
+		this.show(item.file.basename, describeDue(item, late), () => {
 			void openNote(this.app, item.file);
 		});
 	}
@@ -167,4 +169,10 @@ export class Notifier {
 			onClick();
 		});
 	}
+}
+/** Текст уведомления: у нага показывается срок, а не время тика. */
+export function describeDue(item: DueItem, late: boolean): string {
+	return item.target !== undefined && item.target !== item.dueAt
+		? `Due · ${DAY_AND_TIME.format(item.target)}`
+		: formatDue(item.dueAt, late);
 }

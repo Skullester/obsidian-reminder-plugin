@@ -1,3 +1,4 @@
+import { parseRepeat } from './repeat.ts';
 // Settings types, defaults and checks. No Obsidian imports, so this file runs under `node --test`.
 
 export type Source =
@@ -9,6 +10,12 @@ export interface Settings {
 	scope: 'vault' | 'folders';
 	folders: string[];
 	sources: Source[];
+	/** Интервал повтора после срока; '' = выключено. */
+	repeat: string;
+	/** Интервал напоминаний до срока; '' = выключено. */
+	nag: string;
+	/** За сколько дней до срока начинаются напоминания. */
+	nagDays: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -16,6 +23,9 @@ export const DEFAULT_SETTINGS: Settings = {
 	scope: 'vault',
 	folders: [],
 	sources: [{ kind: 'single', property: 'reminder' }],
+	repeat: '',
+	nag: '',
+	nagDays: 7,
 };
 
 /** Identifies a source. Two sources with the same key are duplicates. */
@@ -40,7 +50,7 @@ export function validateSource(
 	if (
 		candidate.kind === 'pair' &&
 		candidate.dayProperty.trim().toLowerCase() ===
-			candidate.timeProperty.trim().toLowerCase()
+		candidate.timeProperty.trim().toLowerCase()
 	) {
 		return 'The day and the time need different properties.';
 	}
@@ -90,6 +100,15 @@ export function readSettings(data: unknown): Settings {
 	if (data.scope === 'vault' || data.scope === 'folders') {
 		settings.scope = data.scope;
 	}
+	for (const key of ['repeat', 'nag'] as const) {
+		const value = data[key];
+		if (typeof value === 'string' && parseRepeat(value) !== 'bad') {
+			settings[key] = value.trim();
+		}
+	}
+	if (typeof data.nagDays === 'number' && Number.isInteger(data.nagDays) && data.nagDays >= 1 && data.nagDays <= 365) {
+		settings.nagDays = data.nagDays;
+	}
 
 	if (Array.isArray(data.folders)) {
 		for (const folder of data.folders) {
@@ -113,4 +132,10 @@ export function readSettings(data: unknown): Settings {
 	}
 
 	return settings;
+}
+/** Сообщение для неверного интервала; null, если значение пустое или верное. */
+export function validateInterval(text: string): string | null {
+	return parseRepeat(text) === 'bad'
+		? 'Use daily, weekly, monthly, yearly, or 30m, 2h, 3d, 2w, 1mo, 1y.'
+		: null;
 }

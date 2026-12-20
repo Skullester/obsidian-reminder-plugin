@@ -10,7 +10,11 @@ import {
 } from 'obsidian';
 import type PropertyRemindersPlugin from './main.ts';
 import { openNote } from './open-note.ts';
-import { validateSource, type Source } from './settings.ts';
+import {
+	validateInterval,
+	validateSource,
+	type Source,
+} from './settings.ts';
 
 const KIND_LABELS = {
 	single: 'One property (day and time)',
@@ -69,6 +73,7 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 	private statusSetting: Setting | null = null;
 	// Typing a property name should not rescan the vault on every key.
 	private saveSourcesSoon = debounce(() => void this.saveSources(), 300, true);
+	private saveTimingSoon = debounce(() => void this.saveTiming(), 300, true);
 
 	constructor(app: App, plugin: PropertyRemindersPlugin) {
 		super(app, plugin);
@@ -152,6 +157,22 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 				rows: this.folderRows(),
 			},
 			{ heading: 'Reminder properties', rows: this.sourceRows() },
+			{
+				heading: 'Timing',
+				rows: [
+					this.intervalRow(
+						'Repeat every',
+						'Repeat each reminder after its time. Empty: no repeat. Values: daily, weekly, monthly, yearly, or 30m, 2h, 3d, 2w, 1mo, 1y.',
+						'repeat',
+					),
+					this.intervalRow(
+						'Remind every',
+						'Before the due time, remind this often. Empty: off. Same values as above.',
+						'nag',
+					),
+					this.nagDaysRow(),
+				],
+			},
 			{ heading: 'Status', rows: [this.statusRow(), this.testRow()] },
 		];
 	}
@@ -332,6 +353,51 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 		};
 	}
 
+	/** A text field for an interval such as `1d` or `2h`. Invalid input is flagged and not saved. */
+	private intervalRow(name: string, desc: string, key: 'repeat' | 'nag'): Row {
+		return {
+			name,
+			desc,
+			fill: (setting) => {
+				setting.addText((text) =>
+					text
+						.setPlaceholder('off')
+						.setValue(this.plugin.settings[key])
+						.onChange((value) => {
+							const message = validateInterval(value);
+							setting.setDesc(message ?? desc);
+							setting.descEl.toggleClass('mod-warning', message !== null);
+							if (message !== null) return;
+							this.plugin.settings[key] = value.trim();
+							this.saveTimingSoon();
+						}),
+				);
+			},
+		};
+	}
+
+	private nagDaysRow(): Row {
+		return {
+			name: 'Start reminding before due',
+			desc: 'Days before the due time when "Remind every" begins (1 to 365).',
+			fill: (setting) => {
+				setting.addText((text) =>
+					text
+						.setPlaceholder('7')
+						.setValue(String(this.plugin.settings.nagDays))
+						.onChange((value) => {
+							const days = Number(value);
+							const ok = Number.isInteger(days) && days >= 1 && days <= 365;
+							setting.descEl.toggleClass('mod-warning', !ok);
+							if (!ok) return;
+							this.plugin.settings.nagDays = days;
+							this.saveTimingSoon();
+						}),
+				);
+			},
+		};
+	}
+
 	private statusRow(): Row {
 		return {
 			name: 'Reminders scheduled',
@@ -382,14 +448,20 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 		this.renderStatus();
 	}
 
+	private async saveTiming(): Promise<void> {
+		await this.plugin.saveSettings();
+		this.renderStatus();
+	}
+
 	private renderStatus(): void {
 		const setting = this.statusSetting;
 		if (!setting) return;
 
 		const now = Date.now();
+		// A repeating reminder always has a next occurrence, so it counts as scheduled.
 		const scheduled = this.plugin.index
 			.all()
-			.filter((reminder) => reminder.dueAt > now).length;
+			.filter((reminder) => reminder.repeat || reminder.dueAt > now).length;
 		setting.setName(
 			scheduled === 1
 				? '1 reminder scheduled'

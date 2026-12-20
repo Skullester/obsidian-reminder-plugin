@@ -1,5 +1,5 @@
 import { SuggestModal, type App } from 'obsidian';
-import { formatDue, type DueItem } from './notify.ts';
+import { describeDue, type DueItem } from './notify.ts';
 import { openNote } from './open-note.ts';
 
 /** The list behind the "N missed reminders" summary, oldest first. */
@@ -21,7 +21,7 @@ export class MissedModal extends SuggestModal<DueItem> {
 
 	renderSuggestion(item: DueItem, el: HTMLElement): void {
 		el.createDiv({ text: item.file.basename });
-		el.createEl('small', { text: formatDue(item.dueAt, true) });
+		el.createEl('small', { text: describeDue(item, true) });
 	}
 
 	onChooseSuggestion(item: DueItem): void {
