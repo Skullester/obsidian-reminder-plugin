@@ -19,7 +19,7 @@ interface ElectronNotification {
 
 interface ElectronRemote {
 	Notification: {
-		new (options: { title: string; body: string }): ElectronNotification;
+		new(options: { title: string; body: string }): ElectronNotification;
 		isSupported(): boolean;
 	};
 	getCurrentWindow(): {
@@ -93,7 +93,7 @@ export class Notifier {
 		this.show(
 			'Test notification',
 			'Reminders from your notes will look like this.',
-			() => {},
+			() => { },
 		);
 	}
 
@@ -173,6 +173,6 @@ export class Notifier {
 /** Текст уведомления: у нага показывается срок, а не время тика. */
 export function describeDue(item: DueItem, late: boolean): string {
 	return item.target !== undefined && item.target !== item.dueAt
-		? `Due · ${DAY_AND_TIME.format(item.target)}`
+		? `${DAY_AND_TIME.format(item.target)}`
 		: formatDue(item.dueAt, late);
 }
