@@ -1,5 +1,5 @@
 import type { App, TFile } from 'obsidian';
-import { extract, type UnreadableReason } from './parse.ts';
+import { extract, type NagOverride, type UnreadableReason } from './parse.ts';
 import { parseRepeat, type Nag, type Repeat } from './repeat.ts';
 import { inScope } from './scope.ts';
 import type { Settings } from './settings.ts';
@@ -12,6 +12,7 @@ export interface Reminder {
 	repeat?: Repeat;
 	nag?: Nag;
 	target?: number;
+	nagOverride?: NagOverride;
 }
 
 export interface Unreadable {
@@ -23,6 +24,17 @@ export interface Unreadable {
 interface Entry {
 	reminders: Reminder[];
 	unreadable: Unreadable[];
+}
+
+/** Интервал нагов заметки: свойство заметки главнее глобальной настройки. */
+function resolveNag(
+	override: NagOverride | undefined,
+	globalInterval: Repeat | null,
+	days: number,
+): Nag | undefined {
+	if (override === 'off') return undefined;
+	const interval = override ?? globalInterval;
+	return interval ? { interval, days } : undefined;
 }
 
 /** Every reminder in the vault, derived from the metadata cache. Safe to throw away and rebuild. */
@@ -58,19 +70,29 @@ export class ReminderIndex {
 			return;
 		}
 
-		const { reminders, unreadable } = extract(cache.frontmatter, settings.sources, settings.defaultTime);
+		const { reminders, unreadable } = extract(
+			cache.frontmatter,
+			settings.sources,
+			settings.defaultTime,
+			settings.nagProperty,
+		);
 		if (reminders.length === 0 && unreadable.length === 0) return;
 
 		const repeat = parseRepeat(settings.repeat);
-		const nagInterval = parseRepeat(settings.nag);
-		const timing = {
-			...(repeat && repeat !== 'bad' ? { repeat } : {}),
-			...(nagInterval && nagInterval !== 'bad'
-				? { nag: { interval: nagInterval, days: settings.nagDays } }
-				: {}),
-		};
+		const globalNag = parseRepeat(settings.nag);
+		const repeatInterval = repeat && repeat !== 'bad' ? repeat : null;
+		const globalInterval = globalNag && globalNag !== 'bad' ? globalNag : null;
+
 		this.entries.set(file.path, {
-			reminders: reminders.map((r) => ({ file, ...r, ...timing })),
+			reminders: reminders.map((r) => {
+				const nag = resolveNag(r.nagOverride, globalInterval, settings.nagDays);
+				return {
+					file,
+					...r,
+					...(repeatInterval ? { repeat: repeatInterval } : {}),
+					...(nag ? { nag } : {}),
+				};
+			}),
 			unreadable: unreadable.map((u) => ({ file, ...u })),
 		});
 	}

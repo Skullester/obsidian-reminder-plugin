@@ -2,8 +2,9 @@
 
 import { parseClock, sourceKey, type Source } from './settings.ts';
 
+import { parseRepeat, type Repeat } from './repeat.ts';
 
-export type UnreadableReason = 'no-time' | 'bad-format';
+export type UnreadableReason = 'no-time' | 'bad-format' | 'bad-interval';
 
 /** A due time, a reason the value cannot be read, or null when there is no value at all. */
 export type Parsed = { dueAt: number } | { reason: UnreadableReason } | null;
@@ -11,6 +12,15 @@ export type Parsed = { dueAt: number } | { reason: UnreadableReason } | null;
 export interface ParsedReminder {
 	sourceKey: string;
 	dueAt: number;
+}
+
+/** Интервал нагов из заметки или `off`, если заметка отключает наги. */
+export type NagOverride = Repeat | 'off';
+
+export interface ParsedReminder {
+	sourceKey: string;
+	dueAt: number;
+	nagOverride?: NagOverride;
 }
 
 export interface ParsedUnreadable {
@@ -35,6 +45,17 @@ function isEmpty(value: unknown): boolean {
 		value === undefined ||
 		(typeof value === 'string' && value.trim() === '')
 	);
+}
+
+const OFF_WORDS = new Set(['off', 'none', 'no', 'false']);
+
+/** null: свойства нет. 'bad': значение есть, но не читается. */
+function parseNagOverride(value: unknown): NagOverride | null | 'bad' {
+	if (value === false) return 'off';
+	if (typeof value === 'string' && OFF_WORDS.has(value.trim().toLowerCase())) {
+		return 'off';
+	}
+	return parseRepeat(value);
 }
 
 /** Epoch ms for a local day and time, or null when the day or the time does not exist. */
@@ -157,6 +178,7 @@ export function extract(
 	frontmatter: Record<string, unknown> | null | undefined,
 	sources: Source[],
 	defaultTime = '',
+	nagProperty = '',
 ): { reminders: ParsedReminder[]; unreadable: ParsedUnreadable[] } {
 	const reminders: ParsedReminder[] = [];
 	const unreadable: ParsedUnreadable[] = [];
@@ -168,6 +190,11 @@ export function extract(
 	}
 	const get = (name: string) => values.get(name.trim().toLowerCase());
 
+	const override = nagProperty.trim()
+		? parseNagOverride(get(nagProperty))
+		: null;
+	let overrideReported = false;
+
 	for (const source of sources) {
 		const parsed =
 			source.kind === 'single'
@@ -176,10 +203,19 @@ export function extract(
 		if (parsed === null) continue;
 		const key = sourceKey(source);
 		if ('dueAt' in parsed) {
-			reminders.push({ sourceKey: key, dueAt: parsed.dueAt });
+			reminders.push({
+				sourceKey: key,
+				dueAt: parsed.dueAt,
+				...(override && override !== 'bad' ? { nagOverride: override } : {}),
+			});
+			if (override === 'bad' && !overrideReported) {
+				overrideReported = true;
+				unreadable.push({ sourceKey: key, reason: 'bad-interval' });
+			}
 		} else {
 			unreadable.push({ sourceKey: key, reason: parsed.reason });
 		}
 	}
+
 	return { reminders, unreadable };
 }

@@ -1,4 +1,5 @@
-import { nextOccurrence } from './repeat.ts';
+import { formatRepeat, nextOccurrence } from './repeat.ts';
+import type { Reminder } from './reminder-index.ts';
 import {
 	AbstractInputSuggest,
 	PluginSettingTab,
@@ -27,6 +28,14 @@ const NEXT_FORMAT = new Intl.DateTimeFormat(undefined, {
 	minute: '2-digit',
 });
 
+/** Предварительные напоминания заметки для списка в Status; '' если сказать нечего. */
+function describeNag(reminder: Reminder): string {
+	if (reminder.nagOverride === 'off') return ' · remind every: off (note)';
+	if (!reminder.nag) return '';
+	const source = reminder.nagOverride ? 'note' : 'settings';
+	return ` · remind every: ${formatRepeat(reminder.nag.interval)} (${source})`;
+}
+
 const KIND_LABELS = {
 	single: 'One property (day and time)',
 	pair: 'Two properties',
@@ -35,6 +44,7 @@ const KIND_LABELS = {
 const REASON_LABELS = {
 	'no-time': 'no time set',
 	'bad-format': 'unrecognised format',
+	'bad-interval': 'unrecognised remind-every value',
 };
 
 /** One settings row. `fill` adds its controls. It must not return the `Setting`, which has a `then` method. */
@@ -182,6 +192,7 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 						'nag',
 					),
 					this.nagDaysRow(),
+					this.nagPropertyRow(),
 				],
 			},
 			{ heading: 'Status', rows: [this.statusRow(), this.testRow()] },
@@ -461,6 +472,24 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 		};
 	}
 
+	private nagPropertyRow(): Row {
+		return {
+			name: 'Remind-every property',
+			desc: 'Optional. Name of a note property that overrides "Remind every" for that note, for example remind-every: 2h. Use off to turn reminders off for a note. Leave empty to disable overrides.',
+			fill: (setting) => {
+				setting.addText((text) =>
+					text
+						.setPlaceholder('remind-every')
+						.setValue(this.plugin.settings.nagProperty)
+						.onChange((value) => {
+							this.plugin.settings.nagProperty = value.trim();
+							this.saveTimingSoon();
+						}),
+				);
+			},
+		};
+	}
+
 	private statusRow(): Row {
 		return {
 			name: 'Reminders scheduled',
@@ -553,7 +582,9 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 					event.preventDefault();
 					void openNote(this.app, reminder.file);
 				});
-				item.createSpan({ text: ` · ${NEXT_FORMAT.format(next)}` });
+				item.createSpan({
+					text: ` · ${NEXT_FORMAT.format(next)}${describeNag(reminder)}`,
+				});
 			}
 			if (scheduled.length > MAX_LISTED) {
 				setting.descEl.createDiv({

@@ -111,3 +111,17 @@ export function lastNag(target: number, nag: Nag, now: number): number | null {
 	const start = occurrence(target, { every: nag.days, unit: 'day' }, -1);
 	return lastOccurrence(start, nag.interval, Math.min(now, target));
 }
+
+const UNIT_SUFFIX: Record<Unit, string> = {
+	minute: 'm',
+	hour: 'h',
+	day: 'd',
+	week: 'w',
+	month: 'mo',
+	year: 'y',
+};
+
+/** Интервал в том же виде, в каком его вводят: `2h`, `1d`, `1mo`. */
+export function formatRepeat(r: Repeat): string {
+	return `${r.every}${UNIT_SUFFIX[r.unit]}`;
+}

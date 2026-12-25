@@ -17,6 +17,7 @@ export interface Settings {
 	/** За сколько дней до срока начинаются напоминания. */
 	nagDays: number;
 	defaultTime: string;
+	nagProperty: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	nag: '',
 	nagDays: 7,
 	defaultTime: '09:00',
+	nagProperty: 'remind-every',
 };
 
 /** Identifies a source. Two sources with the same key are duplicates. */
@@ -110,6 +112,10 @@ export function readSettings(data: unknown): Settings {
 	}
 	if (typeof data.nagDays === 'number' && Number.isInteger(data.nagDays) && data.nagDays >= 1 && data.nagDays <= 365) {
 		settings.nagDays = data.nagDays;
+	}
+
+	if (typeof data.nagProperty === 'string') {
+		settings.nagProperty = data.nagProperty.trim();
 	}
 
 	if (Array.isArray(data.folders)) {
