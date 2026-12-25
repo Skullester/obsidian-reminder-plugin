@@ -11,6 +11,7 @@ import {
 import type PropertyRemindersPlugin from './main.ts';
 import { openNote } from './open-note.ts';
 import {
+	validateDefaultTime,
 	validateInterval,
 	validateSource,
 	type Source,
@@ -156,7 +157,7 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 				visible: this.plugin.settings.scope === 'folders',
 				rows: this.folderRows(),
 			},
-			{ heading: 'Reminder properties', rows: this.sourceRows() },
+			{ heading: 'Reminder properties', rows: [...this.sourceRows(), this.defaultTimeRow()], },
 			{
 				heading: 'Timing',
 				rows: [
@@ -264,7 +265,24 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 		const rows: Row[] = [
 			{
 				name: 'How to fill the property',
-				desc: 'One property: 2026-12-31T18:00 (day, T, time in 24-hour format). Two properties: a day like 2026-12-31 and a time like 18:00 or 6:00 PM.',
+				fill: (setting) => {
+					setting.descEl.empty();
+					const groups: [string, string[]][] = [
+						[
+							'One property',
+							['2026-12-31T18:00', '2026-12-31 (date only, time comes from Default time)'],
+						],
+						['Two properties', ['Day: 2026-12-31', 'Time: 18:00 or 6:00 PM']],
+					];
+					for (const [title, examples] of groups) {
+						const group = setting.descEl.createDiv();
+						group.setCssStyles({ marginTop: '8px' });
+						group.createEl('strong', { text: title });
+						for (const example of examples) {
+							group.createDiv().createEl('code', { text: example });
+						}
+					}
+				},
 			},
 			...this.drafts.map((draft, index) => this.sourceRow(draft, index)),
 		];
@@ -374,6 +392,30 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 							setting.descEl.toggleClass('mod-warning', message !== null);
 							if (message !== null) return;
 							this.plugin.settings[key] = value.trim();
+							this.saveTimingSoon();
+						}),
+				);
+			},
+		};
+	}
+
+	private defaultTimeRow(): Row {
+		const desc =
+			'Used when a note has a date but no time. Empty: such notes are reported as unreadable.';
+		return {
+			name: 'Default time',
+			desc,
+			fill: (setting) => {
+				setting.addText((text) =>
+					text
+						.setPlaceholder('09:00')
+						.setValue(this.plugin.settings.defaultTime)
+						.onChange((value) => {
+							const message = validateDefaultTime(value);
+							setting.setDesc(message ?? desc);
+							setting.descEl.toggleClass('mod-warning', message !== null);
+							if (message !== null) return;
+							this.plugin.settings.defaultTime = value.trim();
 							this.saveTimingSoon();
 						}),
 				);

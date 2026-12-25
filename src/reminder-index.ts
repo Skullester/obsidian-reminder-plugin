@@ -58,21 +58,21 @@ export class ReminderIndex {
 			return;
 		}
 
-		const { reminders, unreadable } = extract(cache.frontmatter, settings.sources);
+		const { reminders, unreadable } = extract(cache.frontmatter, settings.sources, settings.defaultTime);
 		if (reminders.length === 0 && unreadable.length === 0) return;
 
 		const repeat = parseRepeat(settings.repeat);
 		const nagInterval = parseRepeat(settings.nag);
 		const timing = {
-	...(repeat && repeat !== 'bad' ? { repeat } : {}),
-	...(nagInterval && nagInterval !== 'bad'
-		? { nag: { interval: nagInterval, days: settings.nagDays } }
-		: {}),
-};
+			...(repeat && repeat !== 'bad' ? { repeat } : {}),
+			...(nagInterval && nagInterval !== 'bad'
+				? { nag: { interval: nagInterval, days: settings.nagDays } }
+				: {}),
+		};
 		this.entries.set(file.path, {
-	reminders: reminders.map((r) => ({ file, ...r, ...timing })),
-	unreadable: unreadable.map((u) => ({ file, ...u })),
-});
+			reminders: reminders.map((r) => ({ file, ...r, ...timing })),
+			unreadable: unreadable.map((u) => ({ file, ...u })),
+		});
 	}
 
 	remove(path: string): void {

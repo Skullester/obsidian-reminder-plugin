@@ -1,6 +1,6 @@
 // Reads reminder values out of a note's properties. No Obsidian imports, so this file runs under `node --test`.
 
-import { sourceKey, type Source } from './settings.ts';
+import { parseClock, sourceKey, type Source } from './settings.ts';
 
 
 export type UnreadableReason = 'no-time' | 'bad-format';
@@ -54,13 +54,31 @@ function localMinute(
 	}
 	return date.getTime();
 }
-
+function dayOnly(
+	year: number,
+	month: number,
+	day: number,
+	defaultTime: string,
+): Parsed {
+	const clock = parseClock(defaultTime);
+	if (!clock) return NO_TIME;
+	const local = localMinute(year, month, day, clock.hour, clock.minute);
+	return local === null ? BAD_FORMAT : { dueAt: local };
+}
 /** One property holding a day and a time, such as `2026-10-14T09:30`. Seconds are dropped. */
-export function parseSingle(value: unknown): Parsed {
+export function parseSingle(value: unknown, defaultTime = ''): Parsed {
 	if (isEmpty(value)) return null;
 	if (typeof value !== 'string') return BAD_FORMAT;
 	const text = value.trim();
-	if (DATE.test(text)) return NO_TIME;
+	const dayMatch = DATE.exec(text);
+	if (dayMatch) {
+		return dayOnly(
+			Number(dayMatch[1]),
+			Number(dayMatch[2]),
+			Number(dayMatch[3]),
+			defaultTime,
+		);
+	}
 
 	const match = DATE_TIME.exec(text);
 	if (!match) return BAD_FORMAT;
@@ -84,14 +102,21 @@ export function parseSingle(value: unknown): Parsed {
 }
 
 /** Two properties: a day (`2026-10-14`) and a time (`09:30`, `9:30` or `9:30 AM`). */
-export function parsePair(day: unknown, time: unknown): Parsed {
+export function parsePair(day: unknown, time: unknown, defaultTime = ''): Parsed {
 	// A time with no day is not a mistake: calendar plugins write it on recurring events.
 	if (isEmpty(day)) return null;
 	if (typeof day !== 'string') return BAD_FORMAT;
 	const dayMatch = DATE.exec(day.trim());
 	if (!dayMatch) return BAD_FORMAT;
 
-	if (isEmpty(time)) return NO_TIME;
+	if (isEmpty(time)) {
+		return dayOnly(
+			Number(dayMatch[1]),
+			Number(dayMatch[2]),
+			Number(dayMatch[3]),
+			defaultTime,
+		);
+	}
 	if (typeof time !== 'string') return BAD_FORMAT;
 	const timeMatch = TIME.exec(time.trim());
 	if (!timeMatch) return BAD_FORMAT;
@@ -116,7 +141,8 @@ export function parsePair(day: unknown, time: unknown): Parsed {
 /** Runs every source over one note's properties. Property names match without regard to case. */
 export function extract(
 	frontmatter: Record<string, unknown> | null | undefined,
-	sources: Source[]
+	sources: Source[],
+	defaultTime = '',
 ): { reminders: ParsedReminder[]; unreadable: ParsedUnreadable[] } {
 	const reminders: ParsedReminder[] = [];
 	const unreadable: ParsedUnreadable[] = [];
@@ -131,8 +157,8 @@ export function extract(
 	for (const source of sources) {
 		const parsed =
 			source.kind === 'single'
-				? parseSingle(get(source.property))
-				: parsePair(get(source.dayProperty), get(source.timeProperty));
+				? parseSingle(get(source.property), defaultTime)
+				: parsePair(get(source.dayProperty), get(source.timeProperty), defaultTime);
 		if (parsed === null) continue;
 		const key = sourceKey(source);
 		if ('dueAt' in parsed) {

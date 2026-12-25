@@ -16,6 +16,7 @@ export interface Settings {
 	nag: string;
 	/** За сколько дней до срока начинаются напоминания. */
 	nagDays: number;
+	defaultTime: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	repeat: '',
 	nag: '',
 	nagDays: 7,
+	defaultTime: '09:00',
 };
 
 /** Identifies a source. Two sources with the same key are duplicates. */
@@ -131,6 +133,11 @@ export function readSettings(data: unknown): Settings {
 		}
 	}
 
+	if (typeof data.defaultTime === 'string' &&
+		validateDefaultTime(data.defaultTime) === null) {
+		settings.defaultTime = data.defaultTime.trim();
+	}
+
 	return settings;
 }
 /** Сообщение для неверного интервала; null, если значение пустое или верное. */
@@ -138,4 +145,20 @@ export function validateInterval(text: string): string | null {
 	return parseRepeat(text) === 'bad'
 		? 'Use daily, weekly, monthly, yearly, or 30m, 2h, 3d, 2w, 1mo, 1y.'
 		: null;
+}
+
+const CLOCK = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+export function parseClock(
+	text: string,
+): { hour: number; minute: number } | null {
+	const match = CLOCK.exec(text.trim());
+	return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
+}
+
+/** Сообщение для неверного времени; null, если значение пустое или верное. */
+export function validateDefaultTime(text: string): string | null {
+	return text.trim() === '' || parseClock(text) !== null
+		? null
+		: 'Use the 24-hour format, for example 09:00.';
 }
