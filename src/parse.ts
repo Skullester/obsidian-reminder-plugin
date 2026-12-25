@@ -19,11 +19,14 @@ export interface ParsedUnreadable {
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
 const DATE_TIME =
-	/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
-const TIME = /^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?$/i;
+	/^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2})(?::(\d{2})(?::\d{2}(?:\.\d+)?)?)?(?:\s*([AaPp][Mm]))?(Z|[+-]\d{2}:\d{2})?$/;
+
+const TIME = /^(\d{1,2})(?::(\d{2})(?::\d{2})?)?(?:\s*(AM|PM))?$/i;
 
 const BAD_FORMAT: Parsed = { reason: 'bad-format' };
+
 const NO_TIME: Parsed = { reason: 'no-time' };
 
 function isEmpty(value: unknown): boolean {
@@ -65,11 +68,12 @@ function dayOnly(
 	const local = localMinute(year, month, day, clock.hour, clock.minute);
 	return local === null ? BAD_FORMAT : { dueAt: local };
 }
-/** One property holding a day and a time, such as `2026-10-14T09:30`. Seconds are dropped. */
+/** One property holding a day and a time, such as `2026-10-14T09:30` or `2026-10-14 6:30 PM`. Seconds are dropped. */
 export function parseSingle(value: unknown, defaultTime = ''): Parsed {
 	if (isEmpty(value)) return null;
 	if (typeof value !== 'string') return BAD_FORMAT;
 	const text = value.trim();
+
 	const dayMatch = DATE.exec(text);
 	if (dayMatch) {
 		return dayOnly(
@@ -82,13 +86,23 @@ export function parseSingle(value: unknown, defaultTime = ''): Parsed {
 
 	const match = DATE_TIME.exec(text);
 	if (!match) return BAD_FORMAT;
-	const [, year, month, day, hour, minute, offset] = match;
+	const [, year, month, day, hourText, minuteText, meridiem, offset] = match;
+
+	// Minutes may be left out only with AM/PM: `6PM` is fine, `18` is not.
+	if (minuteText === undefined && !meridiem) return BAD_FORMAT;
+	const minute = minuteText ?? '00';
+
+	let hour = Number(hourText);
+	if (meridiem) {
+		if (hour < 1 || hour > 12) return BAD_FORMAT;
+		hour = (hour % 12) + (meridiem.toUpperCase() === 'PM' ? 12 : 0);
+	}
 
 	const local = localMinute(
 		Number(year),
 		Number(month),
 		Number(day),
-		Number(hour),
+		hour,
 		Number(minute),
 	);
 	if (local === null) return BAD_FORMAT;
@@ -96,7 +110,7 @@ export function parseSingle(value: unknown, defaultTime = ''): Parsed {
 
 	// A value with an explicit offset names an instant, not a local time.
 	const instant = Date.parse(
-		`${year}-${month}-${day}T${hour}:${minute}:00${offset}`,
+		`${year}-${month}-${day}T${String(hour).padStart(2, '0')}:${minute}:00${offset}`,
 	);
 	return Number.isNaN(instant) ? BAD_FORMAT : { dueAt: instant };
 }
@@ -120,7 +134,7 @@ export function parsePair(day: unknown, time: unknown, defaultTime = ''): Parsed
 	if (typeof time !== 'string') return BAD_FORMAT;
 	const timeMatch = TIME.exec(time.trim());
 	if (!timeMatch) return BAD_FORMAT;
-
+	if (timeMatch[2] === undefined && !timeMatch[3]) return BAD_FORMAT;
 	let hour = Number(timeMatch[1]);
 	const meridiem = timeMatch[3]?.toUpperCase();
 	if (meridiem) {
@@ -133,7 +147,7 @@ export function parsePair(day: unknown, time: unknown, defaultTime = ''): Parsed
 		Number(dayMatch[2]),
 		Number(dayMatch[3]),
 		hour,
-		Number(timeMatch[2]),
+		Number(timeMatch[2] ?? 0),
 	);
 	return local === null ? BAD_FORMAT : { dueAt: local };
 }

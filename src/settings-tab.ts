@@ -280,7 +280,13 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 					const groups: [string, string[]][] = [
 						[
 							'One property',
-							['2026-12-31T18:00', '2026-12-31 (date only, time comes from Default time)'],
+							[
+								'2026-12-31T18:00',
+								'2026-12-31T9:30',
+								'2026-12-31T6PM',
+								'2026-12-31 6:00 PM (also 6PM, 6pm)',
+								'2026-12-31 (date only, time comes from Default time)',
+							],
 						],
 						['Two properties', ['Day: 2026-12-31', 'Time: 18:00 or 6:00 PM']],
 					];
