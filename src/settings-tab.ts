@@ -1,3 +1,4 @@
+import { nextOccurrence } from './repeat.ts';
 import {
 	AbstractInputSuggest,
 	PluginSettingTab,
@@ -16,6 +17,15 @@ import {
 	validateSource,
 	type Source,
 } from './settings.ts';
+
+const MAX_LISTED = 20;
+const NEXT_FORMAT = new Intl.DateTimeFormat(undefined, {
+	weekday: 'short',
+	day: 'numeric',
+	month: 'short',
+	hour: 'numeric',
+	minute: '2-digit',
+});
 
 const KIND_LABELS = {
 	single: 'One property (day and time)',
@@ -508,22 +518,53 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 		// A repeating reminder always has a next occurrence, so it counts as scheduled.
 		const scheduled = this.plugin.index
 			.all()
-			.filter((reminder) => reminder.repeat || reminder.dueAt > now).length;
+			.filter((reminder) => reminder.repeat || reminder.dueAt > now)
+			.map((reminder) => ({
+				reminder,
+				next: reminder.repeat
+					? nextOccurrence(reminder.dueAt, reminder.repeat, now)
+					: reminder.dueAt,
+			}))
+			.sort((a, b) => a.next - b.next);
+
 		setting.setName(
-			scheduled === 1
+			scheduled.length === 1
 				? '1 reminder scheduled'
-				: `${scheduled} reminders scheduled`,
+				: `${scheduled.length} reminders scheduled`,
 		);
+		setting.descEl.empty();
+
+		if (scheduled.length > 0) {
+			const list = setting.descEl.createEl('ul');
+			for (const { reminder, next } of scheduled.slice(0, MAX_LISTED)) {
+				const item = list.createEl('li');
+				const link = item.createEl('a', {
+					text: reminder.file.basename,
+					href: '#',
+					attr: { title: reminder.file.path },
+				});
+				link.addEventListener('click', (event) => {
+					event.preventDefault();
+					void openNote(this.app, reminder.file);
+				});
+				item.createSpan({ text: ` · ${NEXT_FORMAT.format(next)}` });
+			}
+			if (scheduled.length > MAX_LISTED) {
+				setting.descEl.createDiv({
+					text: `and ${scheduled.length - MAX_LISTED} more`,
+				});
+			}
+		}
 
 		const unreadable = this.plugin.index.unreadable();
-		setting.descEl.empty();
 		if (unreadable.length === 0) return;
-		setting.descEl.createDiv({
+		const heading = setting.descEl.createDiv({
 			text:
 				unreadable.length === 1
 					? '1 note has a value that cannot be read:'
 					: `${unreadable.length} notes have a value that cannot be read:`,
 		});
+		heading.setCssStyles({ marginTop: '8px' });
 		const list = setting.descEl.createEl('ul');
 		for (const item of unreadable) {
 			const link = list.createEl('li').createEl('a', {
