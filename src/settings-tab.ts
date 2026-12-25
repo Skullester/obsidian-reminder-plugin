@@ -1,3 +1,4 @@
+import { formatDayAndTime } from './notify.ts';
 import { formatRepeat, nextOccurrence } from './repeat.ts';
 import type { Reminder } from './reminder-index.ts';
 import {
@@ -20,13 +21,6 @@ import {
 } from './settings.ts';
 
 const MAX_LISTED = 20;
-const NEXT_FORMAT = new Intl.DateTimeFormat(undefined, {
-	weekday: 'short',
-	day: 'numeric',
-	month: 'short',
-	hour: 'numeric',
-	minute: '2-digit',
-});
 
 /** Предварительные напоминания заметки для списка в Status; '' если сказать нечего. */
 function describeNag(reminder: Reminder): string {
@@ -583,7 +577,7 @@ export class PropertyRemindersSettingTab extends PluginSettingTab {
 					void openNote(this.app, reminder.file);
 				});
 				item.createSpan({
-					text: ` · ${NEXT_FORMAT.format(next)}${describeNag(reminder)}`,
+					text: ` · ${formatDayAndTime(next)}${describeNag(reminder)}`,
 				});
 			}
 			if (scheduled.length > MAX_LISTED) {

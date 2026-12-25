@@ -48,17 +48,19 @@ const TIME = new Intl.DateTimeFormat(undefined, {
 	hour: 'numeric',
 	minute: '2-digit',
 });
-const DAY_AND_TIME = new Intl.DateTimeFormat(undefined, {
-	weekday: 'short',
+const DAY = new Intl.DateTimeFormat(undefined, {
 	day: 'numeric',
 	month: 'short',
-	hour: 'numeric',
-	minute: '2-digit',
 });
 
+const WEEKDAY = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+
+export function formatDayAndTime(at: number): string {
+	return `${DAY.format(at)}, ${WEEKDAY.format(at)}, ${TIME.format(at)}`;
+}
 export function formatDue(dueAt: number, late: boolean): string {
 	return late
-		? `Missed · ${DAY_AND_TIME.format(dueAt)}`
+		? `Missed · ${formatDayAndTime(dueAt)}`
 		: `Reminder · ${TIME.format(dueAt)}`;
 }
 
@@ -173,6 +175,6 @@ export class Notifier {
 /** Текст уведомления: у нага показывается срок, а не время тика. */
 export function describeDue(item: DueItem, late: boolean): string {
 	return item.target !== undefined && item.target !== item.dueAt
-		? `${DAY_AND_TIME.format(item.target)}`
+		? formatDayAndTime(item.target)
 		: formatDue(item.dueAt, late);
 }
